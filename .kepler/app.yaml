@@ -1,0 +1,56 @@
+apiVersion: kepler.io/v1alpha1
+kind: ExternalApplication
+metadata:
+  name: uptime-kuma
+spec:
+  build:
+    executorProfile: node-untrusted-v1
+    commands:
+      build: ["true"]
+    artifacts:
+      - name: uptime-kuma
+        type: oci-image
+        builderProfile: rootless-oci-v1
+        repository: ghcr.io/rahulnlb1/uptime-kuma
+  qualityGates:
+    stagingE2E:
+      executorProfile: http-e2e-v1
+      command: [".kepler/e2e-staging.sh"]
+    review:
+      required: true
+      approvals: 1
+    requireBaseUpToDate: true
+  environments:
+    staging:
+      targetProfile: local-k3d-uptime-kuma-staging
+      targetType: deployment-target
+      url: https://uptime-kuma-staging.kepler.internal
+      deployment:
+        script: .kepler/deploy-staging.sh
+        timeoutSeconds: 1200
+      healthCheck:
+        verifier: http-and-kubernetes-v1
+        method: GET
+        path: /
+        expectedStatuses: [200]
+        timeoutSeconds: 180
+    production:
+      targetProfile: local-k3d-uptime-kuma-production
+      targetType: deployment-target
+      url: https://uptime-kuma.kepler.internal
+      deployment:
+        script: .kepler/deploy-production.sh
+        timeoutSeconds: 1200
+      healthCheck:
+        verifier: http-and-kubernetes-v1
+        method: GET
+        path: /
+        expectedStatuses: [200]
+        timeoutSeconds: 300
+  promotion:
+    policy: exact-artifact-manual-v1
+    from: staging
+    to: production
+    reuseArtifact: true
+    requireManualApproval: true
+    onVerificationFailure: restorePrevious
